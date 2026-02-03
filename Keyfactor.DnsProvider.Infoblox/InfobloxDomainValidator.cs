@@ -59,7 +59,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
 
         public string GetValidationType()
         {
-            return "DNS";
+            return "dns-01";
         }
 
         public void Initialize(IDomainValidatorConfigProvider configProvider)
