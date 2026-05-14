@@ -4,7 +4,7 @@
   "name": "Infoblox NIOS DNS Plugin",
   "status": "pilot",
   "support_level": "kf-community",
-  "update_catalog": false,
+  "update_catalog": true,
   "link_github": false,
   "description": "DNS-01 challenge validation provider using Infoblox NIOS DNS. Implements the IDomainValidator interface to create, manage, and clean up DNS TXT records on an Infoblox Grid via the WAPI REST API for ACME domain validation.",
   "release_dir": "Keyfactor.DnsProvider.Infoblox/bin/Release",

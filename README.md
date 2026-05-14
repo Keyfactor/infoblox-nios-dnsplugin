@@ -5,10 +5,10 @@
 <p align="center">
   <!-- Badges -->
 <img src="https://img.shields.io/badge/integration_status-pilot-3D1973?style=flat-square" alt="Integration Status: pilot" />
-<a href="https://github.com/Keyfactor/infoblox-nios-dnsplugin/actions/workflows/keyfactor-starter-workflow.yml"><img src="https://github.com/Keyfactor/infoblox-nios-dnsplugin/actions/workflows/keyfactor-starter-workflow.yml/badge.svg" alt="Build" /></a>
-<a href="https://github.com/Keyfactor/infoblox-nios-dnsplugin/releases"><img src="https://img.shields.io/github/v/release/Keyfactor/infoblox-nios-dnsplugin?style=flat-square" alt="Release" /></a>
-<img src="https://img.shields.io/github/issues/Keyfactor/infoblox-nios-dnsplugin?style=flat-square" alt="Issues" />
-<img src="https://img.shields.io/github/downloads/Keyfactor/infoblox-nios-dnsplugin/total?style=flat-square&label=downloads&color=28B905" alt="GitHub Downloads (all assets, all releases)" />
+<a href="https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/actions/workflows/keyfactor-starter-workflow.yml"><img src="https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/actions/workflows/keyfactor-starter-workflow.yml/badge.svg" alt="Build" /></a>
+<a href="https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/releases"><img src="https://img.shields.io/github/v/release/Keyfactor/Infoblox NIOS DNS Plugin?style=flat-square" alt="Release" /></a>
+<img src="https://img.shields.io/github/issues/Keyfactor/Infoblox NIOS DNS Plugin?style=flat-square" alt="Issues" />
+<img src="https://img.shields.io/github/downloads/Keyfactor/Infoblox NIOS DNS Plugin/total?style=flat-square&label=downloads&color=28B905" alt="GitHub Downloads (all assets, all releases)" />
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@ This plugin is installed alongside any Keyfactor gateway server that supports DN
 
 ### 1. Download the Plugin
 
-Download the latest release from the [Releases](https://github.com/Keyfactor/infoblox-nios-dnsplugin/releases) page.
+Download the latest release from the [Releases](https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/releases) page.
 
 ### 2. Copy the plugin DLLs to the gateway's Extensions folder
 
@@ -247,8 +247,8 @@ The Infoblox NIOS DNS Provider plugin is open source and there is **no SLA**. Ke
 ### Resources
 
 - [Infoblox NIOS Documentation](https://docs.infoblox.com/space/NAG8)
-- [Report Issues](https://github.com/Keyfactor/infoblox-nios-dnsplugin/issues)
-- [Discussions](https://github.com/Keyfactor/infoblox-nios-dnsplugin/discussions)
+- [Report Issues](https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/issues)
+- [Discussions](https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/discussions)
 
 > To report a problem or suggest a new feature, use the **[Issues](../../issues)** tab. If you want to contribute actual bug fixes or proposed enhancements, use the **[Pull requests](../../pulls)** tab.
 
