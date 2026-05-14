@@ -1,0 +1,75 @@
+{
+  "$schema": "https://keyfactor.github.io/v2/integration-manifest-schema.json",
+  "integration_type": "dns-plugin",
+  "name": "Infoblox NIOS DNS Plugin",
+  "status": "pilot",
+  "support_level": "kf-community",
+  "update_catalog": true,
+  "link_github": false,
+  "description": "DNS-01 challenge validation provider using Infoblox NIOS DNS. Implements the IDomainValidator interface to create, manage, and clean up DNS TXT records on an Infoblox Grid via the WAPI REST API for ACME domain validation.",
+  "release_dir": "Keyfactor.DnsProvider.Infoblox/bin/Release",
+  "release_project": "Keyfactor.DnsProvider.Infoblox/Keyfactor.DnsProvider.Infoblox.csproj",
+  "about": {
+    "dns_provider": {
+      "providerName": "infoblox",
+      "displayName": "Infoblox NIOS",
+      "assemblyName": "InfobloxDomainValidator",
+      "fullyQualifiedClassName": "Keyfactor.Extensions.DomainValidator.Infoblox.InfobloxDomainValidator",
+      "validationType": "dns-01",
+      "providerEndpoint": "the Infoblox Grid Master WAPI endpoint",
+      "providerDocsUrl": "https://docs.infoblox.com/space/NAG8",
+      "dns_provider_config": [
+        {
+          "Name": "Infoblox_Host",
+          "DisplayName": "Grid Master Host",
+          "DataType": 1,
+          "InstanceLevel": false,
+          "Hidden": false,
+          "DefaultValue": "infoblox.example.com",
+          "Required": true,
+          "Description": "Hostname or IP address of the Infoblox Grid Master that exposes WAPI."
+        },
+        {
+          "Name": "Infoblox_Username",
+          "DisplayName": "WAPI Username",
+          "DataType": 1,
+          "InstanceLevel": false,
+          "Hidden": false,
+          "DefaultValue": "keyfactor-dns",
+          "Required": true,
+          "Description": "Infoblox WAPI username. The user must have permission to read zones and create/delete TXT records."
+        },
+        {
+          "Name": "Infoblox_Password",
+          "DisplayName": "WAPI Password",
+          "DataType": 2,
+          "InstanceLevel": false,
+          "Hidden": true,
+          "DefaultValue": "",
+          "Required": true,
+          "Description": "Password for the WAPI user."
+        },
+        {
+          "Name": "Infoblox_WapiVersion",
+          "DisplayName": "WAPI Version",
+          "DataType": 1,
+          "InstanceLevel": false,
+          "Hidden": false,
+          "DefaultValue": "v2.12",
+          "Required": false,
+          "Description": "Infoblox WAPI version to target (e.g. v2.12). Must be supported by the Grid Master."
+        },
+        {
+          "Name": "Infoblox_IgnoreSslErrors",
+          "DisplayName": "Ignore SSL Errors",
+          "DataType": 1,
+          "InstanceLevel": false,
+          "Hidden": false,
+          "DefaultValue": "false",
+          "Required": false,
+          "Description": "Set to 'true' to skip TLS certificate validation when calling WAPI. Use only against self-signed lab Grids; not recommended for production."
+        }
+      ]
+    }
+  }
+}
