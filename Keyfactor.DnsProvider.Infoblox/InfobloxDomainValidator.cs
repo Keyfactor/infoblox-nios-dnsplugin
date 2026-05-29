@@ -7,13 +7,21 @@ using Microsoft.Extensions.Logging;
 namespace Keyfactor.Extensions.DomainValidator.Infoblox
 {
     /// <summary>
-    /// Infoblox DNS domain validator for ACME DNS-01 challenges
+    /// Base class for Infoblox domain validators. Subclasses pick the validation
+    /// type ("dns-01" → TXT, "cname" → CNAME) so a single plugin DLL can serve
+    /// multiple validation flows (ACME DNS-01, CSC CNAME DCV, etc.).
     /// </summary>
-    public class InfobloxDomainValidator : IDomainValidator
+    public abstract class InfobloxDomainValidatorBase : IDomainValidator
     {
-        private static readonly ILogger _logger = LogHandler.GetClassLogger<InfobloxDomainValidator>();
+        private static readonly ILogger _logger = LogHandler.GetClassLogger<InfobloxDomainValidatorBase>();
         private InfobloxDnsProvider _provider;
         private Dictionary<string, object> _configuration;
+
+        /// <summary>The validation type this validator advertises (e.g. "dns-01" or "cname").</summary>
+        protected abstract string ValidationType { get; }
+
+        /// <summary>The Infoblox WAPI record-type suffix this validator publishes ("txt" or "cname").</summary>
+        protected abstract string RecordType { get; }
 
         public Dictionary<string, PropertyConfigInfo> GetDomainValidatorAnnotations()
         {
@@ -57,10 +65,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             };
         }
 
-        public string GetValidationType()
-        {
-            return "dns-01";
-        }
+        public string GetValidationType() => ValidationType;
 
         public void Initialize(IDomainValidatorConfigProvider configProvider)
         {
@@ -86,12 +91,12 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         {
             try
             {
-                var success = await _provider.CreateRecordAsync(key, value);
+                var success = await _provider.CreateRecordAsync(key, value, RecordType);
 
                 return new DomainValidationResult
                 {
                     Success = success,
-                    ErrorMessage = success ? null : $"Failed to create DNS TXT record for {key}"
+                    ErrorMessage = success ? null : $"Failed to create DNS {RecordType.ToUpperInvariant()} record for {key}"
                 };
             }
             catch (Exception ex)
@@ -100,7 +105,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                 return new DomainValidationResult
                 {
                     Success = false,
-                    ErrorMessage = $"Failed to create TXT record: {ex.Message}"
+                    ErrorMessage = $"Failed to create {RecordType.ToUpperInvariant()} record: {ex.Message}"
                 };
             }
         }
@@ -109,12 +114,12 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         {
             try
             {
-                var success = await _provider.DeleteRecordAsync(key);
+                var success = await _provider.DeleteRecordAsync(key, RecordType);
 
                 return new DomainValidationResult
                 {
                     Success = success,
-                    ErrorMessage = success ? null : $"Failed to delete DNS TXT record for {key}"
+                    ErrorMessage = success ? null : $"Failed to delete DNS {RecordType.ToUpperInvariant()} record for {key}"
                 };
             }
             catch (Exception ex)
@@ -123,7 +128,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                 return new DomainValidationResult
                 {
                     Success = false,
-                    ErrorMessage = $"Failed to delete TXT record: {ex.Message}"
+                    ErrorMessage = $"Failed to delete {RecordType.ToUpperInvariant()} record: {ex.Message}"
                 };
             }
         }
@@ -154,5 +159,24 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
             return defaultValue;
         }
+    }
+
+    /// <summary>
+    /// Infoblox DNS domain validator for ACME DNS-01 challenges. Publishes TXT records.
+    /// </summary>
+    public class InfobloxDomainValidator : InfobloxDomainValidatorBase
+    {
+        protected override string ValidationType => "dns-01";
+        protected override string RecordType => "txt";
+    }
+
+    /// <summary>
+    /// Infoblox DNS domain validator for CNAME-based Domain Control Validation
+    /// (e.g. CSC Global). Publishes CNAME records.
+    /// </summary>
+    public class InfobloxCnameDomainValidator : InfobloxDomainValidatorBase
+    {
+        protected override string ValidationType => "cname";
+        protected override string RecordType => "cname";
     }
 }

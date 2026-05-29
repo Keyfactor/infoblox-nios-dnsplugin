@@ -45,11 +45,17 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             };
         }
 
-        public async Task<bool> CreateRecordAsync(string recordName, string txtValue)
+        /// <summary>
+        /// Creates a DNS record. <paramref name="recordType"/> is the Infoblox WAPI object suffix:
+        /// "txt" for TXT records (value field: "text") or "cname" for CNAME records (value field: "canonical").
+        /// </summary>
+        public async Task<bool> CreateRecordAsync(string recordName, string value, string recordType)
         {
             try
             {
                 var cleanName = recordName.TrimEnd('.');
+                var wapiType = recordType.ToLowerInvariant();
+                var valueField = GetValueFieldName(wapiType);
 
                 var zoneName = await FindAuthoritativeZoneAsync(cleanName);
                 _logger?.LogDebug("[Infoblox] Found authoritative zone: {ZoneName} for record: {RecordName}", zoneName, cleanName);
@@ -62,7 +68,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     throw new InvalidOperationException(errorMsg);
                 }
 
-                var searchUrl = $"./record:txt?name={Uri.EscapeDataString(cleanName)}";
+                var searchUrl = $"./record:{wapiType}?name={Uri.EscapeDataString(cleanName)}";
                 _logger?.LogDebug("[Infoblox] Searching for existing records at: {SearchUrl}", searchUrl);
 
                 var searchResponse = await _httpClient.GetAsync(searchUrl);
@@ -119,18 +125,19 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                         searchResponse.StatusCode, searchErrorBody);
                 }
 
-                var payload = new
+                // Build payload as a dictionary so the value field name can vary by record type.
+                var payload = new Dictionary<string, object>
                 {
-                    name = cleanName,
-                    text = txtValue,
-                    ttl = 60,
-                    view = "default"
+                    ["name"] = cleanName,
+                    [valueField] = value,
+                    ["ttl"] = 60,
+                    ["view"] = "default"
                 };
 
                 var json = JsonSerializer.Serialize(payload, _jsonOptions);
-                _logger?.LogDebug("[Infoblox] Creating new TXT record. Payload: {Payload}", json);
+                _logger?.LogDebug("[Infoblox] Creating new {RecordType} record. Payload: {Payload}", wapiType.ToUpperInvariant(), json);
 
-                var request = new HttpRequestMessage(HttpMethod.Post, "./record:txt");
+                var request = new HttpRequestMessage(HttpMethod.Post, $"./record:{wapiType}");
                 request.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
                 _logger?.LogTrace("[Infoblox] Request URI: {RequestUri}", request.RequestUri);
@@ -149,10 +156,10 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                 }
 
                 await Task.Delay(1000);
-                var verifySuccess = await VerifyRecordExists(cleanName, txtValue);
+                var verifySuccess = await VerifyRecordExists(cleanName, value, wapiType);
                 if (verifySuccess)
                 {
-                    _logger?.LogDebug("[Infoblox] Verified TXT record exists: {RecordName}", cleanName);
+                    _logger?.LogDebug("[Infoblox] Verified {RecordType} record exists: {RecordName}", wapiType.ToUpperInvariant(), cleanName);
                 }
                 else
                 {
@@ -173,12 +180,13 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
         }
 
-        public async Task<bool> DeleteRecordAsync(string recordName)
+        public async Task<bool> DeleteRecordAsync(string recordName, string recordType)
         {
             try
             {
                 var cleanName = recordName.TrimEnd('.');
-                var searchUrl = $"./record:txt?name={Uri.EscapeDataString(cleanName)}";
+                var wapiType = recordType.ToLowerInvariant();
+                var searchUrl = $"./record:{wapiType}?name={Uri.EscapeDataString(cleanName)}";
 
                 var searchResponse = await _httpClient.GetAsync(searchUrl);
                 if (!searchResponse.IsSuccessStatusCode)
@@ -193,7 +201,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
 
                 if (records.GetArrayLength() == 0)
                 {
-                    _logger?.LogDebug("[Infoblox] No TXT records found for {RecordName}", cleanName);
+                    _logger?.LogDebug("[Infoblox] No {RecordType} records found for {RecordName}", wapiType.ToUpperInvariant(), cleanName);
                     return false;
                 }
 
@@ -218,7 +226,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     var deleteResponse = await _httpClient.DeleteAsync(recordRef);
                     var result = await deleteResponse.Content.ReadAsStringAsync();
 
-                    _logger?.LogDebug("[Infoblox] Delete TXT: {StatusCode} - {Result}", deleteResponse.StatusCode, result);
+                    _logger?.LogDebug("[Infoblox] Delete {RecordType}: {StatusCode} - {Result}", wapiType.ToUpperInvariant(), deleteResponse.StatusCode, result);
 
                     if (!deleteResponse.IsSuccessStatusCode)
                     {
@@ -230,10 +238,21 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "[Infoblox] Error deleting TXT record");
+                _logger?.LogError(ex, "[Infoblox] Error deleting {RecordType} record", recordType.ToUpperInvariant());
                 return false;
             }
         }
+
+        /// <summary>
+        /// Returns the Infoblox WAPI value field name for a given record type.
+        /// "txt" → "text", "cname" → "canonical".
+        /// </summary>
+        private static string GetValueFieldName(string wapiType) => wapiType switch
+        {
+            "txt" => "text",
+            "cname" => "canonical",
+            _ => throw new ArgumentException($"Unsupported Infoblox WAPI record type: {wapiType}")
+        };
 
         private async Task<string> FindAuthoritativeZoneAsync(string recordName)
         {
@@ -289,11 +308,14 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
         }
 
-        private async Task<bool> VerifyRecordExists(string recordName, string expectedValue)
+        private async Task<bool> VerifyRecordExists(string recordName, string expectedValue, string wapiType)
         {
             try
             {
-                var searchUrl = $"./record:txt?name={Uri.EscapeDataString(recordName)}";
+                var valueField = GetValueFieldName(wapiType);
+                // Query Infoblox with _return_fields so the value field is included in the response
+                // (WAPI does not include all fields by default).
+                var searchUrl = $"./record:{wapiType}?name={Uri.EscapeDataString(recordName)}&_return_fields={valueField}";
                 var response = await _httpClient.GetAsync(searchUrl);
 
                 if (!response.IsSuccessStatusCode)
@@ -307,10 +329,10 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
 
                 foreach (var record in records.EnumerateArray())
                 {
-                    if (record.TryGetProperty("text", out var textProperty))
+                    if (record.TryGetProperty(valueField, out var valueProperty))
                     {
-                        var text = textProperty.GetString();
-                        if (text == expectedValue)
+                        var actual = valueProperty.GetString();
+                        if (actual == expectedValue)
                         {
                             return true;
                         }

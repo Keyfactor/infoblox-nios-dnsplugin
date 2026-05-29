@@ -1,18 +1,14 @@
 {
-  "pluginType": "DomainValidator",
-  "validationType": "DNS",
-  "providerName": "infoblox",
-  "displayName": "Infoblox DNS",
-  "description": "DNS-01 challenge validation using Infoblox WAPI",
-  "assemblyName": "InfobloxDomainValidator.dll",
-  "typeName": "Keyfactor.Extensions.DomainValidator.Infoblox.InfobloxDomainValidator",
-  "version": "1.0.0",
-  "author": "Keyfactor",
-  "configurationFields": [
-    "Infoblox_Host",
-    "Infoblox_Username",
-    "Infoblox_Password",
-    "Infoblox_WapiVersion",
-    "Infoblox_IgnoreSslErrors"
-  ]
+  "extensions": {
+    "Keyfactor.AnyGateway.Extensions.IDomainValidator": {
+      "InfobloxDomainValidator": {
+        "assemblypath": "InfobloxDomainValidator.dll",
+        "TypeFullName": "Keyfactor.Extensions.DomainValidator.Infoblox.InfobloxDomainValidator"
+      },
+      "InfobloxCnameDomainValidator": {
+        "assemblypath": "InfobloxDomainValidator.dll",
+        "TypeFullName": "Keyfactor.Extensions.DomainValidator.Infoblox.InfobloxCnameDomainValidator"
+      }
+    }
+  }
 }
