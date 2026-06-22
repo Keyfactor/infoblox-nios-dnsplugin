@@ -5,10 +5,10 @@
 <p align="center">
   <!-- Badges -->
 <img src="https://img.shields.io/badge/integration_status-pilot-3D1973?style=flat-square" alt="Integration Status: pilot" />
-<a href="https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/actions/workflows/keyfactor-starter-workflow.yml"><img src="https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/actions/workflows/keyfactor-starter-workflow.yml/badge.svg" alt="Build" /></a>
-<a href="https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/releases"><img src="https://img.shields.io/github/v/release/Keyfactor/Infoblox NIOS DNS Plugin?style=flat-square" alt="Release" /></a>
-<img src="https://img.shields.io/github/issues/Keyfactor/Infoblox NIOS DNS Plugin?style=flat-square" alt="Issues" />
-<img src="https://img.shields.io/github/downloads/Keyfactor/Infoblox NIOS DNS Plugin/total?style=flat-square&label=downloads&color=28B905" alt="GitHub Downloads (all assets, all releases)" />
+<a href="https://github.com/Keyfactor/infoblox-nios-dnsplugin/actions/workflows/keyfactor-starter-workflow.yml"><img src="https://github.com/Keyfactor/infoblox-nios-dnsplugin/actions/workflows/keyfactor-starter-workflow.yml/badge.svg" alt="Build" /></a>
+<a href="https://github.com/Keyfactor/infoblox-nios-dnsplugin/releases"><img src="https://img.shields.io/github/v/release/Keyfactor/infoblox-nios-dnsplugin?style=flat-square" alt="Release" /></a>
+<img src="https://img.shields.io/github/issues/Keyfactor/infoblox-nios-dnsplugin?style=flat-square" alt="Issues" />
+<img src="https://img.shields.io/github/downloads/Keyfactor/infoblox-nios-dnsplugin/total?style=flat-square&label=downloads&color=28B905" alt="GitHub Downloads (all assets, all releases)" />
 </p>
 
 <p align="center">
@@ -45,6 +45,7 @@ The Infoblox NIOS DNS Provider plugin enables automated DNS-based domain validat
 - Basic-authenticated WAPI access against the Grid Master
 - Configurable WAPI version (e.g. `v2.12`) to match the deployed NIOS release
 - Automatic zone discovery via WAPI zone lookup
+- Optional DNS view targeting for multi-view Grids, so validation records can be created in and validated against a non-default (e.g. external/public) view
 - Optional TLS verification bypass for lab Grids using self-signed certificates
 
 ## Requirements
@@ -72,7 +73,7 @@ This plugin is installed alongside any Keyfactor gateway server that supports DN
 
 ### 1. Download the Plugin
 
-Download the latest release from the [Releases](https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/releases) page.
+Download the latest release from the [Releases](https://github.com/Keyfactor/infoblox-nios-dnsplugin/releases) page.
 
 ### 2. Copy the plugin DLLs to the gateway's Extensions folder
 
@@ -167,14 +168,6 @@ Once configured, the plugin automatically handles DNS validation during certific
 3. **Verification**: Plugin verifies the record exists on Infoblox NIOS nameservers
 4. **Cleanup**: Plugin deletes the validation record after successful validation
 
-### DNS Views
-
-By default the plugin operates against the Grid's default DNS view. In multi-view (split-horizon) Grids, public zones often live in a non-default view (for example an external/public view named `externo`). In that case zone lookups against the default view fail with *zone not found or not accessible*, and even if they succeeded the validation records would be written to the internal view where the public CA cannot resolve them.
-
-Set `Infoblox_View` to the name of the view that holds the public zones. When set, the plugin threads `&view=<view>` through zone lookups, record search, and the post-create verification, and creates the TXT record in that view. Leave `Infoblox_View` blank to preserve the original single-view behavior (the Grid default view) — single-view deployments are unaffected.
-
-> **WAPI version:** The configured `Infoblox_WapiVersion` must be less than or equal to the WAPI version supported by the Grid Master. The plugin defaults to `v2.12`; older NIOS releases support lower versions (for example a NIOS grid that supports WAPI `v2.7` requires `Infoblox_WapiVersion` to be set to `v2.7` or lower). Setting a version higher than the Grid supports causes WAPI calls to fail.
-
 ### Zone Discovery
 
 The plugin uses the WAPI `zone_auth` endpoint to locate the authoritative zone for each target domain, then writes the `_acme-challenge` TXT record under that zone. If your Grid uses multiple DNS Views, set `Infoblox_View` so the lookup targets the correct view; otherwise the configured WAPI user's permissions determine which zones are visible.
@@ -256,8 +249,8 @@ The Infoblox NIOS DNS Provider plugin is open source and there is **no SLA**. Ke
 ### Resources
 
 - [Infoblox NIOS Documentation](https://docs.infoblox.com/space/NAG8)
-- [Report Issues](https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/issues)
-- [Discussions](https://github.com/Keyfactor/Infoblox NIOS DNS Plugin/discussions)
+- [Report Issues](https://github.com/Keyfactor/infoblox-nios-dnsplugin/issues)
+- [Discussions](https://github.com/Keyfactor/infoblox-nios-dnsplugin/discussions)
 
 > To report a problem or suggest a new feature, use the **[Issues](../../issues)** tab. If you want to contribute actual bug fixes or proposed enhancements, use the **[Pull requests](../../pulls)** tab.
 
