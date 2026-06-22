@@ -13,16 +13,18 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         private readonly string _username;
         private readonly string _password;
         private readonly string _wapiVersion;
+        private readonly string _view;
         private readonly HttpClient _httpClient;
         private readonly JsonSerializerOptions _jsonOptions;
         private readonly ILogger _logger;
 
-        public InfobloxDnsProvider(string host, string username, string password, string wapiVersion = "2.12", bool ignoreSslErrors = false, ILogger logger = null)
+        public InfobloxDnsProvider(string host, string username, string password, string wapiVersion = "2.12", bool ignoreSslErrors = false, string view = null, ILogger logger = null)
         {
             _host = host?.TrimEnd('/') ?? throw new ArgumentNullException(nameof(host));
             _username = username ?? throw new ArgumentNullException(nameof(username));
             _password = password ?? throw new ArgumentNullException(nameof(password));
             _wapiVersion = wapiVersion ?? "2.12";
+            _view = string.IsNullOrWhiteSpace(view) ? null : view.Trim();
             _logger = logger;
 
             var handler = new HttpClientHandler();
@@ -45,6 +47,18 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             };
         }
 
+        // Appends &view=<view> (or ?view=<view>) to a WAPI query when a non-default
+        // view is configured. When no view is configured, the URL is returned unchanged
+        // so behavior matches single-view deployments that rely on the default view.
+        private string WithView(string url)
+        {
+            if (string.IsNullOrWhiteSpace(_view))
+                return url;
+
+            var separator = url.Contains('?') ? "&" : "?";
+            return $"{url}{separator}view={Uri.EscapeDataString(_view)}";
+        }
+
         public async Task<bool> CreateRecordAsync(string recordName, string txtValue)
         {
             try
@@ -62,7 +76,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     throw new InvalidOperationException(errorMsg);
                 }
 
-                var searchUrl = $"./record:txt?name={Uri.EscapeDataString(cleanName)}";
+                var searchUrl = WithView($"./record:txt?name={Uri.EscapeDataString(cleanName)}");
                 _logger?.LogDebug("[Infoblox] Searching for existing records at: {SearchUrl}", searchUrl);
 
                 var searchResponse = await _httpClient.GetAsync(searchUrl);
@@ -124,7 +138,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     name = cleanName,
                     text = txtValue,
                     ttl = 60,
-                    view = "default"
+                    view = string.IsNullOrWhiteSpace(_view) ? "default" : _view
                 };
 
                 var json = JsonSerializer.Serialize(payload, _jsonOptions);
@@ -178,7 +192,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             try
             {
                 var cleanName = recordName.TrimEnd('.');
-                var searchUrl = $"./record:txt?name={Uri.EscapeDataString(cleanName)}";
+                var searchUrl = WithView($"./record:txt?name={Uri.EscapeDataString(cleanName)}");
 
                 var searchResponse = await _httpClient.GetAsync(searchUrl);
                 if (!searchResponse.IsSuccessStatusCode)
@@ -265,7 +279,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         {
             try
             {
-                var zoneUrl = $"zone_auth?fqdn={Uri.EscapeDataString(zoneName)}";
+                var zoneUrl = WithView($"zone_auth?fqdn={Uri.EscapeDataString(zoneName)}");
                 var response = await _httpClient.GetAsync(zoneUrl);
 
                 if (!response.IsSuccessStatusCode)
@@ -293,7 +307,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         {
             try
             {
-                var searchUrl = $"./record:txt?name={Uri.EscapeDataString(recordName)}";
+                var searchUrl = WithView($"./record:txt?name={Uri.EscapeDataString(recordName)}");
                 var response = await _httpClient.GetAsync(searchUrl);
 
                 if (!response.IsSuccessStatusCode)

@@ -13,6 +13,7 @@
     "Infoblox_Username",
     "Infoblox_Password",
     "Infoblox_WapiVersion",
-    "Infoblox_IgnoreSslErrors"
+    "Infoblox_IgnoreSslErrors",
+    "Infoblox_View"
   ]
 }

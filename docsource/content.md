@@ -7,6 +7,7 @@ The Infoblox NIOS DNS Provider plugin enables automated DNS-based domain validat
 - Basic-authenticated WAPI access against the Grid Master
 - Configurable WAPI version (e.g. `v2.12`) to match the deployed NIOS release
 - Automatic zone discovery via WAPI zone lookup
+- Optional DNS view targeting for multi-view Grids, so validation records can be created in and validated against a non-default (e.g. external/public) view
 - Optional TLS verification bypass for lab Grids using self-signed certificates
 
 ## Requirements

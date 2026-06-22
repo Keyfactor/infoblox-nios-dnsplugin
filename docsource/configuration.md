@@ -40,9 +40,30 @@
 
 `Infoblox_IgnoreSslErrors=true` disables TLS certificate validation against the Grid Master. Use only in non-production environments.
 
+### DNS Views
+
+By default the plugin operates against the Grid's default DNS view. In multi-view (split-horizon) Grids, public zones often live in a non-default view (for example an external/public view named `externo`). In that case zone lookups against the default view fail with *zone not found or not accessible*, and even if they succeeded the validation records would be written to the internal view where the public CA cannot resolve them.
+
+Set `Infoblox_View` to the name of the view that holds the public zones. When set, the plugin threads `&view=<view>` through zone lookups, record search, and the post-create verification, and creates the TXT record in that view. Leave `Infoblox_View` blank to preserve the original single-view behavior (the Grid default view) — single-view deployments are unaffected.
+
+**Multi-view configuration:**
+
+```json
+{
+  "Infoblox_Host": "infoblox.example.com",
+  "Infoblox_Username": "keyfactor-dns",
+  "Infoblox_Password": "your-wapi-password",
+  "Infoblox_WapiVersion": "v2.7",
+  "Infoblox_View": "externo",
+  "Infoblox_IgnoreSslErrors": "false"
+}
+```
+
+> **WAPI version:** The configured `Infoblox_WapiVersion` must be less than or equal to the WAPI version supported by the Grid Master. The plugin defaults to `v2.12`; older NIOS releases support lower versions (for example a NIOS grid that supports WAPI `v2.7` requires `Infoblox_WapiVersion` to be set to `v2.7` or lower). Setting a version higher than the Grid supports causes WAPI calls to fail.
+
 ### Zone Discovery
 
-The plugin uses the WAPI `zone_auth` endpoint to locate the authoritative zone for each target domain, then writes the `_acme-challenge` TXT record under that zone. If your Grid uses multiple DNS Views, the configured WAPI user's permissions determine which zones are visible.
+The plugin uses the WAPI `zone_auth` endpoint to locate the authoritative zone for each target domain, then writes the `_acme-challenge` TXT record under that zone. If your Grid uses multiple DNS Views, set `Infoblox_View` so the lookup targets the correct view; otherwise the configured WAPI user's permissions determine which zones are visible.
 
 ### Testing Connectivity
 
