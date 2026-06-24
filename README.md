@@ -45,6 +45,7 @@ The Infoblox NIOS DNS Provider plugin enables automated DNS-based domain validat
 - Basic-authenticated WAPI access against the Grid Master
 - Configurable WAPI version (e.g. `v2.12`) to match the deployed NIOS release
 - Automatic zone discovery via WAPI zone lookup
+- Optional DNS view targeting for multi-view Grids, so validation records can be created in and validated against a non-default (e.g. external/public) view
 - Optional TLS verification bypass for lab Grids using self-signed certificates
 
 ## Requirements
@@ -118,6 +119,7 @@ After installing the plugin DLL into the gateway's Extensions folder, configure 
 | `Infoblox_Password` | Password for the WAPI user. | Yes | ` ` |
 | `Infoblox_WapiVersion` | Infoblox WAPI version to target (e.g. v2.12). Must be supported by the Grid Master. | No | `v2.12` |
 | `Infoblox_IgnoreSslErrors` | Set to 'true' to skip TLS certificate validation when calling WAPI. Use only against self-signed lab Grids; not recommended for production. | No | `false` |
+| `Infoblox_View` | DNS view to create and validate records in (e.g. an external/public view such as 'externo'). Threaded through zone lookups, record search, and record creation. Leave blank to use the Grid's default view; single-view deployments are unaffected. | No | ` ` |
 | `PropagationWaitSeconds` | Seconds to wait for DNS propagation between record creation and verification | No | `60` |
 | `MaxWaitSeconds` | Maximum total seconds to wait for DNS propagation before failing | No | `300` |
 | `RetryAttempts` | Number of retry attempts for transient API errors | No | `3` |
@@ -132,10 +134,7 @@ After installing the plugin DLL into the gateway's Extensions folder, configure 
   "Infoblox_Username": "keyfactor-dns",
   "Infoblox_Password": "your-wapi-password",
   "Infoblox_WapiVersion": "v2.12",
-  "Infoblox_IgnoreSslErrors": "false",
-  "PropagationWaitSeconds": 30,
-  "MaxWaitSeconds": 120,
-  "RetryAttempts": 3
+  "Infoblox_IgnoreSslErrors": "false"
 }
 ```
 
@@ -147,9 +146,7 @@ After installing the plugin DLL into the gateway's Extensions folder, configure 
   "Infoblox_Username": "keyfactor-dns",
   "Infoblox_Password": "your-wapi-password",
   "Infoblox_WapiVersion": "v2.12",
-  "Infoblox_IgnoreSslErrors": "true",
-  "PropagationWaitSeconds": 30,
-  "MaxWaitSeconds": 120
+  "Infoblox_IgnoreSslErrors": "true"
 }
 ```
 
@@ -168,7 +165,7 @@ Once configured, the plugin automatically handles DNS validation during certific
 
 ### Zone Discovery
 
-The plugin uses the WAPI `zone_auth` endpoint to locate the authoritative zone for each target domain, then writes the `_acme-challenge` TXT record under that zone. If your Grid uses multiple DNS Views, the configured WAPI user's permissions determine which zones are visible.
+The plugin uses the WAPI `zone_auth` endpoint to locate the authoritative zone for each target domain, then writes the `_acme-challenge` TXT record under that zone. If your Grid uses multiple DNS Views, set `Infoblox_View` so the lookup targets the correct view; otherwise the configured WAPI user's permissions determine which zones are visible.
 
 ### Testing Connectivity
 
