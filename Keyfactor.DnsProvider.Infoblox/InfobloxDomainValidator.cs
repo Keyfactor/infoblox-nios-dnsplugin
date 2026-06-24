@@ -53,6 +53,13 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     Hidden = false,
                     DefaultValue = "false",
                     Type = "String"
+                },
+                ["Infoblox_View"] = new PropertyConfigInfo()
+                {
+                    Comments = "Infoblox: DNS view to create and validate records in (Optional). Leave blank to use the Grid's default view.",
+                    Hidden = false,
+                    DefaultValue = "",
+                    Type = "String"
                 }
             };
         }
@@ -71,6 +78,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             string password = GetConfigValue("Infoblox_Password");
             string wapiVersion = GetConfigValue("Infoblox_WapiVersion", "2.12");
             bool ignoreSslErrors = bool.TryParse(GetConfigValue("Infoblox_IgnoreSslErrors", "false"), out var ignore) && ignore;
+            string view = GetConfigValue("Infoblox_View");
 
             if (string.IsNullOrWhiteSpace(host))
                 throw new ArgumentException("Infoblox_Host is required");
@@ -79,7 +87,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             if (string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("Infoblox_Password is required");
 
-            _provider = new InfobloxDnsProvider(host, username, password, wapiVersion, ignoreSslErrors, _logger);
+            _provider = new InfobloxDnsProvider(host, username, password, wapiVersion, ignoreSslErrors, view, _logger);
         }
 
         public async Task<DomainValidationResult> StageValidation(string key, string value, CancellationToken cancellationToken)
