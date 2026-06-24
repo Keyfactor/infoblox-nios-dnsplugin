@@ -1,7 +1,7 @@
 {
   "$schema": "https://keyfactor.github.io/v2/integration-manifest-schema.json",
   "integration_type": "dns-plugin",
-  "name": "Infoblox NIOS DNS Plugin",
+  "name": "infoblox-nios-dnsplugin",
   "status": "pilot",
   "support_level": "kf-community",
   "update_catalog": true,
@@ -68,6 +68,16 @@
           "DefaultValue": "false",
           "Required": false,
           "Description": "Set to 'true' to skip TLS certificate validation when calling WAPI. Use only against self-signed lab Grids; not recommended for production."
+        },
+        {
+          "Name": "Infoblox_View",
+          "DisplayName": "DNS View",
+          "DataType": 1,
+          "InstanceLevel": false,
+          "Hidden": false,
+          "DefaultValue": "",
+          "Required": false,
+          "Description": "DNS view to create and validate records in (e.g. an external/public view such as 'externo'). Threaded through zone lookups, record search, and record creation. Leave blank to use the Grid's default view; single-view deployments are unaffected."
         }
       ]
     }
