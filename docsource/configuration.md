@@ -17,10 +17,7 @@
   "Infoblox_Username": "keyfactor-dns",
   "Infoblox_Password": "your-wapi-password",
   "Infoblox_WapiVersion": "v2.12",
-  "Infoblox_IgnoreSslErrors": "false",
-  "PropagationWaitSeconds": 30,
-  "MaxWaitSeconds": 120,
-  "RetryAttempts": 3
+  "Infoblox_IgnoreSslErrors": "false"
 }
 ```
 
@@ -32,9 +29,7 @@
   "Infoblox_Username": "keyfactor-dns",
   "Infoblox_Password": "your-wapi-password",
   "Infoblox_WapiVersion": "v2.12",
-  "Infoblox_IgnoreSslErrors": "true",
-  "PropagationWaitSeconds": 30,
-  "MaxWaitSeconds": 120
+  "Infoblox_IgnoreSslErrors": "true"
 }
 ```
 
