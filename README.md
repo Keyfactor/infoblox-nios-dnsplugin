@@ -41,7 +41,6 @@ The Infoblox NIOS DNS Provider plugin enables automated DNS-based domain validat
 ## Features
 
 - Automated DNS TXT record creation and deletion in Infoblox NIOS
-- Configurable DNS propagation timeouts and retry behavior
 - Basic-authenticated WAPI access against the Grid Master
 - Configurable WAPI version (e.g. `v2.12`) to match the deployed NIOS release
 - Automatic zone discovery via WAPI zone lookup
@@ -120,9 +119,6 @@ After installing the plugin DLL into the gateway's Extensions folder, configure 
 | `Infoblox_WapiVersion` | Infoblox WAPI version to target (e.g. v2.12). Must be supported by the Grid Master. | No | `v2.12` |
 | `Infoblox_IgnoreSslErrors` | Set to 'true' to skip TLS certificate validation when calling WAPI. Use only against self-signed lab Grids; not recommended for production. | No | `false` |
 | `Infoblox_View` | DNS view to create and validate records in (e.g. an external/public view such as 'externo'). Threaded through zone lookups, record search, and record creation. Leave blank to use the Grid's default view; single-view deployments are unaffected. | No | ` ` |
-| `PropagationWaitSeconds` | Seconds to wait for DNS propagation between record creation and verification | No | `60` |
-| `MaxWaitSeconds` | Maximum total seconds to wait for DNS propagation before failing | No | `300` |
-| `RetryAttempts` | Number of retry attempts for transient API errors | No | `3` |
 
 ### Example Configuration
 
@@ -159,7 +155,7 @@ After installing the plugin DLL into the gateway's Extensions folder, configure 
 Once configured, the plugin automatically handles DNS validation during certificate enrollment and renewal:
 
 1. **Record Creation**: Plugin creates a DNS TXT record with the validation challenge
-2. **Propagation Wait**: Plugin waits for DNS propagation (configurable timeout)
+2. **Propagation Wait**: Plugin waits for DNS propagation
 3. **Verification**: Plugin verifies the record exists on Infoblox NIOS nameservers
 4. **Cleanup**: Plugin deletes the validation record after successful validation
 
