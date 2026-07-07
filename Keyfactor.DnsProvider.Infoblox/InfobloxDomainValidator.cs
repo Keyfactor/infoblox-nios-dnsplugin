@@ -87,7 +87,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             if (string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("Infoblox_Password is required");
 
-            _provider = new InfobloxDnsProvider(host, username, password, wapiVersion, ignoreSslErrors, view, _logger);
+            _provider = new InfobloxDnsProvider(host, username, password, wapiVersion, ignoreSslErrors, view);
         }
 
         public async Task<DomainValidationResult> StageValidation(string key, string value, CancellationToken cancellationToken)
@@ -104,11 +104,11 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[Infoblox] StageValidation exception");
+                _logger.LogError(ex, "[Infoblox] StageValidation exception for {Key}", key);
                 return new DomainValidationResult
                 {
                     Success = false,
-                    ErrorMessage = $"Failed to create TXT record: {ex.Message}"
+                    ErrorMessage = $"Failed to create TXT record for {key}: {ex.Message}"
                 };
             }
         }
@@ -127,11 +127,11 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[Infoblox] CleanupValidation exception");
+                _logger.LogError(ex, "[Infoblox] CleanupValidation exception for {Key}", key);
                 return new DomainValidationResult
                 {
                     Success = false,
-                    ErrorMessage = $"Failed to delete TXT record: {ex.Message}"
+                    ErrorMessage = $"Failed to delete TXT record for {key}: {ex.Message}"
                 };
             }
         }
