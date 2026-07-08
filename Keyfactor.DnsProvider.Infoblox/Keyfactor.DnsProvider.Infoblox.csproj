@@ -5,6 +5,7 @@
     <Nullable>disable</Nullable>
     <RootNamespace>Keyfactor.Extensions.DomainValidator.Infoblox</RootNamespace>
     <AssemblyName>InfobloxDomainValidator</AssemblyName>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
