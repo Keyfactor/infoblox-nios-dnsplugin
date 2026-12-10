@@ -1,6 +1,8 @@
 // Copyright 2025 Keyfactor
 // Licensed under the Apache License, Version 2.0
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Keyfactor.Logging;
@@ -21,18 +23,28 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         private readonly JsonSerializerOptions _jsonOptions;
 
         public InfobloxDnsProvider(string host, string username, string password, string wapiVersion = "2.12", bool ignoreSslErrors = false, string view = null)
+            : this(host, username, password, wapiVersion, view, CreateHandler(ignoreSslErrors))
+        {
+        }
+
+        private static HttpMessageHandler CreateHandler(bool ignoreSslErrors)
+        {
+            var handler = new HttpClientHandler();
+            if (ignoreSslErrors)
+            {
+                handler.ServerCertificateCustomValidationCallback = (sender, cert, chain, sslPolicyErrors) => true;
+            }
+            return handler;
+        }
+
+        // Test seam: lets unit tests substitute the WAPI with a fake handler.
+        internal InfobloxDnsProvider(string host, string username, string password, string wapiVersion, string view, HttpMessageHandler handler)
         {
             _host = host?.TrimEnd('/') ?? throw new ArgumentNullException(nameof(host));
             _username = username ?? throw new ArgumentNullException(nameof(username));
             _password = password ?? throw new ArgumentNullException(nameof(password));
             _wapiVersion = wapiVersion ?? "2.12";
             _view = string.IsNullOrWhiteSpace(view) ? null : view.Trim();
-
-            var handler = new HttpClientHandler();
-            if (ignoreSslErrors)
-            {
-                handler.ServerCertificateCustomValidationCallback = (sender, cert, chain, sslPolicyErrors) => true;
-            }
 
             _httpClient = new HttpClient(handler)
             {
@@ -60,6 +72,27 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             return $"{url}{separator}view={Uri.EscapeDataString(_view)}";
         }
 
+        // Comment written on every TXT record this plugin creates. The suffix is a short
+        // hash of the value, so cleanup can tell our records apart from records other
+        // tools (or other ACME clients) keep at the same name.
+        internal const string OwnershipTagPrefix = "keyfactor-acme:";
+
+        // _refs of the records this instance created, keyed by record name. Cleanup
+        // deletes these first; the ownership tag is only a fallback for when this map
+        // was lost (for example the validator was rebuilt between stage and cleanup).
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _createdRefs =
+            new ConcurrentDictionary<string, ConcurrentDictionary<string, byte>>(StringComparer.OrdinalIgnoreCase);
+
+        internal static string OwnershipTag(string txtValue)
+        {
+            using var sha = SHA256.Create();
+            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(txtValue ?? string.Empty));
+            return OwnershipTagPrefix + Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
+        }
+
+        private static string Abbreviate(string value) =>
+            string.IsNullOrEmpty(value) || value.Length <= 8 ? value : value.Substring(0, 8) + "...";
+
         public async Task<bool> CreateRecordAsync(string recordName, string txtValue)
         {
             try
@@ -77,78 +110,38 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     throw new InvalidOperationException(errorMsg);
                 }
 
-                var searchUrl = WithView($"./record:txt?name={Uri.EscapeDataString(cleanName)}");
-                _logger.LogDebug("[Infoblox] Searching for existing records at: {SearchUrl}", searchUrl);
-
-                var searchResponse = await _httpClient.GetAsync(searchUrl);
-                _logger.LogDebug("[Infoblox] Search response status: {StatusCode}", searchResponse.StatusCode);
-
-                if (searchResponse.IsSuccessStatusCode)
+                // Existing TXT records at this name are left alone: other values may belong to
+                // another challenge in the same order (apex + wildcard share a name), another
+                // ACME client, or a non-ACME use of the name.
+                var existing = await SearchTxtRecordsAsync(cleanName);
+                var sameValue = existing.FirstOrDefault(r => r.Text == txtValue);
+                if (sameValue != null)
                 {
-                    var searchJson = await searchResponse.Content.ReadAsStringAsync();
-                    using var searchDoc = JsonDocument.Parse(searchJson);
-                    var records = searchDoc.RootElement;
-                    var recordCount = records.GetArrayLength();
-                    _logger.LogDebug("[Infoblox] Found {RecordCount} existing records", recordCount);
-
-                    foreach (var record in records.EnumerateArray())
-                    {
-                        if (!record.TryGetProperty("_ref", out var refProperty))
-                        {
-                            _logger.LogWarning("[Infoblox] Record does not have _ref property");
-                            continue;
-                        }
-
-                        var recordRef = "./" + refProperty.GetString();
-                        if (string.IsNullOrEmpty(recordRef))
-                        {
-                            _logger.LogWarning("[Infoblox] Record _ref is null or empty");
-                            continue;
-                        }
-
-                        try
-                        {
-                            _logger.LogDebug("[Infoblox] Attempting to delete record with ref: {RecordRef}", recordRef);
-                            var deleteResponse = await _httpClient.DeleteAsync(recordRef);
-                            var deleteResult = await deleteResponse.Content.ReadAsStringAsync();
-
-                            _logger.LogDebug("[Infoblox] Delete response: {StatusCode}, Body: {Body}",
-                                deleteResponse.StatusCode, deleteResult);
-
-                            if (!deleteResponse.IsSuccessStatusCode)
-                            {
-                                _logger.LogWarning("[Infoblox] Failed to delete record {RecordRef}: {StatusCode} - {Response}",
-                                    recordRef, deleteResponse.StatusCode, deleteResult);
-                            }
-                        }
-                        catch (Exception deleteEx)
-                        {
-                            _logger.LogError(deleteEx, "[Infoblox] Exception while deleting record {RecordRef}", recordRef);
-                        }
-                    }
+                    _logger.LogInformation(
+                        "[Infoblox] TXT record '{RecordName}' with value {Value} already exists; reusing it",
+                        cleanName, Abbreviate(txtValue));
+                    // Only take ownership of a reused record if it carries our tag; an untagged
+                    // record was created by something else and must not be deleted on cleanup.
+                    if (sameValue.Comment == OwnershipTag(txtValue))
+                        TrackCreated(cleanName, sameValue.Ref);
+                    return true;
                 }
-                else
-                {
-                    var searchErrorBody = await searchResponse.Content.ReadAsStringAsync();
-                    _logger.LogWarning("[Infoblox] Search for existing records failed: {StatusCode}, Response: {Response}",
-                        searchResponse.StatusCode, searchErrorBody);
-                }
+                _logger.LogDebug("[Infoblox] {Count} other TXT record(s) at {RecordName} left in place", existing.Count, cleanName);
 
                 var payload = new
                 {
                     name = cleanName,
                     text = txtValue,
                     ttl = 60,
-                    view = string.IsNullOrWhiteSpace(_view) ? "default" : _view
+                    view = string.IsNullOrWhiteSpace(_view) ? "default" : _view,
+                    comment = OwnershipTag(txtValue)
                 };
 
                 var json = JsonSerializer.Serialize(payload, _jsonOptions);
-                _logger.LogDebug("[Infoblox] Creating new TXT record. Payload: {Payload}", json);
+                _logger.LogDebug("[Infoblox] Creating TXT record {RecordName} with value {Value}", cleanName, Abbreviate(txtValue));
 
                 var request = new HttpRequestMessage(HttpMethod.Post, "./record:txt");
                 request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-
-                _logger.LogTrace("[Infoblox] Request URI: {RequestUri}", request.RequestUri);
 
                 var response = await _httpClient.SendAsync(request);
                 var result = await response.Content.ReadAsStringAsync();
@@ -166,7 +159,14 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                         "Verify the credentials, WAPI version, and SSL configuration.");
                 }
 
-                await Task.Delay(1000);
+                var createdRef = ParseCreatedRef(result);
+                if (createdRef != null)
+                    TrackCreated(cleanName, createdRef);
+                else
+                    _logger.LogWarning("[Infoblox] WAPI did not return a reference for the new TXT record at {RecordName}; cleanup will rely on the ownership tag", cleanName);
+
+                // Quick sanity check that Infoblox stored the record. Whether DNS serves it is
+                // checked by the ACME plugin before the challenge is submitted.
                 var verifySuccess = await VerifyRecordExists(cleanName, txtValue);
                 if (verifySuccess)
                 {
@@ -191,57 +191,52 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             }
         }
 
+        /// <summary>
+        /// Deletes the TXT records at <paramref name="recordName"/> that this plugin created.
+        /// Records created by anything else are never deleted. Returns true when nothing of
+        /// ours is left at the name (including when there was nothing to delete).
+        /// </summary>
         public async Task<bool> DeleteRecordAsync(string recordName)
         {
             try
             {
                 var cleanName = recordName.TrimEnd('.');
-                var searchUrl = WithView($"./record:txt?name={Uri.EscapeDataString(cleanName)}");
 
-                var searchResponse = await _httpClient.GetAsync(searchUrl);
-                if (!searchResponse.IsSuccessStatusCode)
+                List<string> refs;
+                if (_createdRefs.TryRemove(cleanName, out var tracked) && !tracked.IsEmpty)
                 {
-                    var searchErrorBody = await searchResponse.Content.ReadAsStringAsync();
-                    _logger.LogError(
-                        "[Infoblox] WAPI search for TXT record '{RecordName}' failed. Status: {StatusCode}. Response: {Response}",
-                        cleanName, (int)searchResponse.StatusCode, searchErrorBody);
-                    throw new InvalidOperationException(
-                        $"Infoblox WAPI returned {(int)searchResponse.StatusCode} ({searchResponse.StatusCode}) searching for TXT record '{cleanName}': {searchErrorBody}. " +
-                        "Verify the credentials, WAPI version, and SSL configuration.");
+                    refs = tracked.Keys.ToList();
+                    _logger.LogDebug("[Infoblox] Deleting {Count} TXT record(s) created for {RecordName}", refs.Count, cleanName);
+                }
+                else
+                {
+                    // Nothing tracked by this instance: fall back to records carrying our tag.
+                    var tagged = (await SearchTxtRecordsAsync(cleanName))
+                        .Where(r => r.Comment != null && r.Comment.StartsWith(OwnershipTagPrefix, StringComparison.Ordinal))
+                        .ToList();
+                    if (tagged.Count == 0)
+                    {
+                        _logger.LogWarning(
+                            "[Infoblox] No TXT records created by this plugin were found at {RecordName}; nothing deleted",
+                            cleanName);
+                        return true;
+                    }
+                    _logger.LogInformation(
+                        "[Infoblox] Deleting {Count} TXT record(s) at {RecordName} tagged '{Tag}*'",
+                        tagged.Count, cleanName, OwnershipTagPrefix);
+                    refs = tagged.Select(r => r.Ref).ToList();
                 }
 
-                var searchJson = await searchResponse.Content.ReadAsStringAsync();
-                using var searchDoc = JsonDocument.Parse(searchJson);
-                var records = searchDoc.RootElement;
-
-                if (records.GetArrayLength() == 0)
+                foreach (var recordRef in refs)
                 {
-                    _logger.LogDebug("[Infoblox] No TXT records found for {RecordName}", cleanName);
-                    return false;
-                }
-
-                var allDeleted = true;
-                foreach (var record in records.EnumerateArray())
-                {
-                    if (!record.TryGetProperty("_ref", out var refProperty))
-                    {
-                        _logger.LogWarning("[Infoblox] Record does not have _ref property");
-                        allDeleted = false;
-                        continue;
-                    }
-
-                    var recordRef = "./" + refProperty.GetString();
-                    if (string.IsNullOrEmpty(recordRef) || recordRef == "./")
-                    {
-                        _logger.LogWarning("[Infoblox] Record _ref is null or empty");
-                        allDeleted = false;
-                        continue;
-                    }
-
-                    var deleteResponse = await _httpClient.DeleteAsync(recordRef);
+                    var deleteResponse = await _httpClient.DeleteAsync("./" + recordRef);
                     var result = await deleteResponse.Content.ReadAsStringAsync();
 
                     _logger.LogDebug("[Infoblox] Delete TXT: {StatusCode} - {Result}", deleteResponse.StatusCode, result);
+
+                    // Already gone (deleted by hand, or by an earlier cleanup) is fine.
+                    if (deleteResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        continue;
 
                     if (!deleteResponse.IsSuccessStatusCode)
                     {
@@ -254,7 +249,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                     }
                 }
 
-                return allDeleted;
+                return true;
             }
             catch (InvalidOperationException)
             {
@@ -265,6 +260,69 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                 _logger.LogError(ex, "[Infoblox] Error deleting TXT record for {RecordName}", recordName);
                 throw new InvalidOperationException($"Infoblox DNS provider error deleting TXT record for {recordName}: {ex.Message}", ex);
             }
+        }
+
+        private void TrackCreated(string recordName, string recordRef)
+        {
+            if (string.IsNullOrEmpty(recordRef))
+                return;
+            _createdRefs.GetOrAdd(recordName, _ => new ConcurrentDictionary<string, byte>())[recordRef] = 0;
+        }
+
+        // WAPI answers a successful POST with the new object's reference as a JSON string.
+        private static string ParseCreatedRef(string body)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                return doc.RootElement.ValueKind == JsonValueKind.String ? doc.RootElement.GetString() : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        internal sealed class TxtRecord
+        {
+            public string Ref { get; set; }
+            public string Text { get; set; }
+            public string Comment { get; set; }
+        }
+
+        private async Task<List<TxtRecord>> SearchTxtRecordsAsync(string recordName)
+        {
+            var searchUrl = WithView($"./record:txt?name={Uri.EscapeDataString(recordName)}&_return_fields%2B=comment");
+            var response = await _httpClient.GetAsync(searchUrl);
+            var body = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogError(
+                    "[Infoblox] WAPI search for TXT records at '{RecordName}' failed. Status: {StatusCode}. Response: {Response}",
+                    recordName, (int)response.StatusCode, body);
+                throw new InvalidOperationException(
+                    $"Infoblox WAPI returned {(int)response.StatusCode} ({response.StatusCode}) searching for TXT records at '{recordName}': {body}. " +
+                    "Verify the credentials, WAPI version, and SSL configuration.");
+            }
+
+            var records = new List<TxtRecord>();
+            using var doc = JsonDocument.Parse(body);
+            foreach (var record in doc.RootElement.EnumerateArray())
+            {
+                if (!record.TryGetProperty("_ref", out var refProperty) || string.IsNullOrEmpty(refProperty.GetString()))
+                {
+                    _logger.LogWarning("[Infoblox] TXT record at {RecordName} has no _ref; ignoring it", recordName);
+                    continue;
+                }
+                records.Add(new TxtRecord
+                {
+                    Ref = refProperty.GetString(),
+                    Text = record.TryGetProperty("text", out var t) ? t.GetString() : null,
+                    Comment = record.TryGetProperty("comment", out var c) ? c.GetString() : null
+                });
+            }
+            return records;
         }
 
         private async Task<string> FindAuthoritativeZoneAsync(string recordName)
