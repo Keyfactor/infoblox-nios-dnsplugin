@@ -17,4 +17,8 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Keyfactor.DnsProvider.Infoblox.Tests" />
+  </ItemGroup>
 </Project>
