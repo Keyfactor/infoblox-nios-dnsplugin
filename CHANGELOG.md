@@ -6,7 +6,7 @@
 - An existing record with the same name and value is reused instead of duplicated.
 - Records the plugin creates are tagged with a WAPI comment (`keyfactor-acme:<hash>`), and cleanup deletes only records this plugin created. Untagged records are never deleted.
 - Cleanup of a record that has already been removed now succeeds instead of reporting a failure.
-- Removed the fixed 1-second wait after creating a record; DNS visibility is checked by the ACME plugin.
+- Removed the fixed 1-second wait after creating a record; DNS visibility is checked by the ACME plugin. 
 - Added unit tests.
 
 ## 1.0.0
