@@ -25,6 +25,7 @@ namespace Keyfactor.DnsProvider.Infoblox.Tests
         public List<Record> Records { get; } = new List<Record>();
         public List<string> Deleted { get; } = new List<string>();
         public List<string> Requests { get; } = new List<string>();
+        public List<Uri> RequestUris { get; } = new List<Uri>();
 
         /// <summary>When set, POST responses omit the new record's reference.</summary>
         public bool OmitRefOnCreate { get; set; }
@@ -46,6 +47,7 @@ namespace Keyfactor.DnsProvider.Infoblox.Tests
             object_ = object_.Substring(object_.IndexOf('/', "/wapi/v".Length) + 1);
             var query = HttpUtility.ParseQueryString(request.RequestUri.Query);
             Requests.Add($"{request.Method} {object_}{request.RequestUri.Query}");
+            RequestUris.Add(request.RequestUri);
 
             if (request.Method == HttpMethod.Get && object_ == "zone_auth")
             {
