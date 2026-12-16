@@ -60,6 +60,16 @@ Set `Infoblox_View` to the name of the view that holds the public zones. When se
 
 The plugin uses the WAPI `zone_auth` endpoint to locate the authoritative zone for each target domain, then writes the `_acme-challenge` TXT record under that zone. If your Grid uses multiple DNS Views, set `Infoblox_View` so the lookup targets the correct view; otherwise the configured WAPI user's permissions determine which zones are visible.
 
+### Record Ownership
+
+The plugin only deletes TXT records it created. Other TXT records at the same name are left in place, whether they belong to another challenge in the same order (a certificate for `example.com` and `*.example.com` uses two values at `_acme-challenge.example.com`), another ACME client, or something unrelated.
+
+- **Create:** existing records at the name are not touched. If a record with the same name and value already exists, it is reused instead of adding a duplicate.
+- **Tagging:** each record the plugin creates has a WAPI `comment` of the form `keyfactor-acme:<hash>`, where the hash is derived from the challenge value. The value itself is not written to the comment.
+- **Cleanup:** the plugin deletes the records it created during this enrollment. If it no longer has that list (for example the Gateway service restarted between creating and removing the record), it deletes records at that name tagged `keyfactor-acme:`. Untagged records are never deleted; if nothing matches, a record may be left behind, which is safer than deleting the wrong one.
+
+> **Upgrading from 1.0.0:** records left behind by 1.0.0 have no tag, so this version never removes them. Delete stale `_acme-challenge` TXT records by hand if needed.
+
 ### Testing Connectivity
 
 Test WAPI access using `curl`:
