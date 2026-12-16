@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0
+## 1.0.5
 
 - Creating a challenge record no longer deletes the other TXT records at the same name. Previously, every TXT record at `_acme-challenge.<domain>` was deleted first, which removed other challenges in the same order (apex plus wildcard), other ACME clients' records, and unrelated records.
 - An existing record with the same name and value is reused instead of duplicated.
