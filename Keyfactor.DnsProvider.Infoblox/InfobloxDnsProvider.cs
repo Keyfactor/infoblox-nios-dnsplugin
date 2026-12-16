@@ -12,7 +12,8 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
 {
     internal class InfobloxDnsProvider
     {
-        private static readonly ILogger _logger = LogHandler.GetClassLogger<InfobloxDnsProvider>();
+        private static readonly ILogger DefaultLogger = LogHandler.GetClassLogger<InfobloxDnsProvider>();
+        private readonly ILogger _logger;
 
         private readonly string _host;
         private readonly string _username;
@@ -38,18 +39,22 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
         }
 
         // Test seam: lets unit tests substitute the WAPI with a fake handler.
-        internal InfobloxDnsProvider(string host, string username, string password, string wapiVersion, string view, HttpMessageHandler handler)
+        internal InfobloxDnsProvider(string host, string username, string password, string wapiVersion, string view, HttpMessageHandler handler, ILogger logger = null)
         {
-            _host = host?.TrimEnd('/') ?? throw new ArgumentNullException(nameof(host));
+            _logger = logger ?? DefaultLogger;
+            _host = NormalizeHost(host ?? throw new ArgumentNullException(nameof(host)));
             _username = username ?? throw new ArgumentNullException(nameof(username));
             _password = password ?? throw new ArgumentNullException(nameof(password));
-            _wapiVersion = wapiVersion ?? "2.12";
+            _wapiVersion = NormalizeWapiVersion(wapiVersion);
             _view = string.IsNullOrWhiteSpace(view) ? null : view.Trim();
 
             _httpClient = new HttpClient(handler)
             {
                 BaseAddress = new Uri($"{_host}/wapi/v{_wapiVersion}/")
             };
+
+            _logger.LogInformation("[Infoblox] Using WAPI {BaseAddress} as {Username}, DNS view {View}",
+                _httpClient.BaseAddress, _username, ViewForLog);
 
             var authValue = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{_username}:{_password}"));
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", authValue);
@@ -58,6 +63,47 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             {
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase
             };
+        }
+
+        internal const string DefaultWapiVersion = "2.12";
+
+        /// <summary>
+        /// Turns the Infoblox_Host setting into the base URL of the Grid Master.
+        /// Accepts a hostname or IP ("grid.example.com", "10.0.0.5", "grid:8443"), which gets https://,
+        /// or an http(s) URL. Trailing slashes are removed. Anything else throws an ArgumentException
+        /// that names the setting, instead of the UriFormatException a bare hostname used to cause.
+        /// </summary>
+        internal static string NormalizeHost(string host)
+        {
+            var raw = host?.Trim() ?? "";
+            // Decide on the scheme before removing slashes: "https://" alone must not become "https:".
+            var hasScheme = raw.Contains("://", StringComparison.Ordinal);
+            var trimmed = raw.TrimEnd('/');
+            if (string.IsNullOrEmpty(trimmed))
+                throw new ArgumentException("Infoblox_Host is required");
+
+            var candidate = hasScheme ? trimmed : "https://" + trimmed;
+
+            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host))
+                throw new ArgumentException($"Infoblox_Host '{trimmed}' is not a valid hostname, IP address, or URL");
+
+            if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+                throw new ArgumentException($"Infoblox_Host '{trimmed}' must use https:// (or http://), not {uri.Scheme}://");
+
+            if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+                throw new ArgumentException($"Infoblox_Host '{trimmed}' must not contain a query or fragment");
+
+            return candidate;
+        }
+
+        /// <summary>
+        /// Accepts "2.12" or "v2.12" (the form the WAPI URL shows) and returns "2.12".
+        /// Blank means the default.
+        /// </summary>
+        internal static string NormalizeWapiVersion(string wapiVersion)
+        {
+            var trimmed = wapiVersion?.Trim().TrimStart('v', 'V');
+            return string.IsNullOrEmpty(trimmed) ? DefaultWapiVersion : trimmed;
         }
 
         // Appends &view=<view> (or ?view=<view>) to a WAPI query when a non-default
@@ -90,6 +136,9 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             return OwnershipTagPrefix + Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
         }
 
+        // The view the record lands in: WAPI uses the Grid's default view when none is given.
+        private string ViewForLog => string.IsNullOrWhiteSpace(_view) ? "default" : _view;
+
         private static string Abbreviate(string value) =>
             string.IsNullOrEmpty(value) || value.Length <= 8 ? value : value.Substring(0, 8) + "...";
 
@@ -118,8 +167,9 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                 if (sameValue != null)
                 {
                     _logger.LogInformation(
-                        "[Infoblox] TXT record '{RecordName}' with value {Value} already exists; reusing it",
-                        cleanName, Abbreviate(txtValue));
+                        "[Infoblox] Reusing existing TXT record {RecordName} = {Value} in zone {ZoneName}, view {View} (ref {RecordRef}, {Ownership})",
+                        cleanName, Abbreviate(txtValue), zoneName, ViewForLog, sameValue.Ref,
+                        sameValue.Comment == OwnershipTag(txtValue) ? "created by this plugin; will be deleted at cleanup" : "not created by this plugin; will be kept");
                     // Only take ownership of a reused record if it carries our tag; an untagged
                     // record was created by something else and must not be deleted on cleanup.
                     if (sameValue.Comment == OwnershipTag(txtValue))
@@ -170,7 +220,9 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                 var verifySuccess = await VerifyRecordExists(cleanName, txtValue);
                 if (verifySuccess)
                 {
-                    _logger.LogDebug("[Infoblox] Verified TXT record exists: {RecordName}", cleanName);
+                    _logger.LogInformation(
+                        "[Infoblox] Created TXT record {RecordName} = {Value} in zone {ZoneName}, view {View}, TTL {Ttl}s (ref {RecordRef}); WAPI read-back found it. {OtherCount} other TXT record(s) at the name left in place. DNS visibility is checked separately by the ACME plugin",
+                        cleanName, Abbreviate(txtValue), zoneName, ViewForLog, payload.ttl, createdRef ?? "(none returned)", existing.Count);
                 }
                 else
                 {
@@ -236,7 +288,10 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
 
                     // Already gone (deleted by hand, or by an earlier cleanup) is fine.
                     if (deleteResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    {
+                        _logger.LogInformation("[Infoblox] TXT record {RecordRef} at {RecordName} was already deleted", recordRef, cleanName);
                         continue;
+                    }
 
                     if (!deleteResponse.IsSuccessStatusCode)
                     {
@@ -247,6 +302,8 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
                             $"Infoblox WAPI returned {(int)deleteResponse.StatusCode} ({deleteResponse.StatusCode}) deleting TXT record '{recordRef}' for '{cleanName}': {result}. " +
                             "Verify the credentials, WAPI version, and SSL configuration.");
                     }
+
+                    _logger.LogInformation("[Infoblox] Deleted TXT record {RecordRef} at {RecordName}", recordRef, cleanName);
                 }
 
                 return true;

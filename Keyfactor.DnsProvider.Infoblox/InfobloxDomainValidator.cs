@@ -21,7 +21,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             {
                 ["Infoblox_Host"] = new PropertyConfigInfo()
                 {
-                    Comments = "Infoblox: Grid Master hostname or IP (Required)",
+                    Comments = "Infoblox: Grid Master hostname, IP, or https:// URL; https:// is assumed when no scheme is given (Required)",
                     Hidden = false,
                     DefaultValue = "",
                     Type = "String"
@@ -87,6 +87,7 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             if (string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("Infoblox_Password is required");
 
+            WarnIfPlainHttp(host);
             _provider = new InfobloxDnsProvider(host, username, password, wapiVersion, ignoreSslErrors, view);
         }
 
@@ -151,7 +152,20 @@ namespace Keyfactor.Extensions.DomainValidator.Infoblox
             if (string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("Infoblox_Password is required");
 
+            // Reject an unusable host when the configuration is saved, not at the first enrollment.
+            InfobloxDnsProvider.NormalizeHost(host);
+            WarnIfPlainHttp(host);
+
             await Task.CompletedTask;
+        }
+
+        // WAPI uses Basic authentication, so http:// sends the password in clear text.
+        private void WarnIfPlainHttp(string host)
+        {
+            if (InfobloxDnsProvider.NormalizeHost(host).StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("[Infoblox] Infoblox_Host uses http://; the WAPI password is sent unencrypted. Use https://.");
+            }
         }
 
         private string GetConfigValue(string key, string defaultValue = "")
